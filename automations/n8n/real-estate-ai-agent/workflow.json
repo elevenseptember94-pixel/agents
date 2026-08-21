@@ -1,0 +1,1033 @@
+{
+  "name": "Real Estate AI Agent - Complete System",
+  "nodes": [
+    {
+      "parameters": {
+        "multipleMethods": true,
+        "httpMethodsWebhook": ["GET", "POST"],
+        "path": "realstate-whatsapp",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wa-webhook-trigger",
+      "name": "WhatsApp Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "realstate-whatsapp-webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "hub-mode",
+              "leftValue": "={{ $json.query?.['hub.mode'] || '' }}",
+              "rightValue": "subscribe",
+              "operator": { "type": "string", "operation": "equals" }
+            },
+            {
+              "id": "hub-token",
+              "leftValue": "={{ $json.query?.['hub.verify_token'] || '' }}",
+              "rightValue": "YOUR_META_VERIFY_TOKEN",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "wa-verify-check",
+      "name": "WhatsApp: Is Verification Handshake?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.challenge'] }}",
+        "options": {}
+      },
+      "id": "wa-respond-challenge",
+      "name": "WhatsApp: Echo hub.challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [460, -140]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'ok' }) }}",
+        "options": {}
+      },
+      "id": "wa-respond-ack",
+      "name": "WhatsApp: Ack 200 Immediately",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [460, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalise an inbound WhatsApp webhook into a flat shape.\n// `skip` is ALWAYS set so the downstream IF can use strict type validation.\nconst payload = $input.first().json;\nconst body = payload.body || payload;\n\nfunction skipped(reason) {\n  return [{ json: { skip: true, reason } }];\n}\n\n// Meta WhatsApp Cloud API\nif (body.entry) {\n  const value = body.entry?.[0]?.changes?.[0]?.value;\n  if (!value) return skipped('no_change_value');\n\n  // Delivery/read receipts and template status updates hit the same webhook.\n  if (!value.messages || value.messages.length === 0) return skipped('not_a_message');\n\n  const msg = value.messages[0];\n  const text =\n    msg.text?.body ||\n    msg.button?.text ||\n    msg.interactive?.button_reply?.title ||\n    msg.interactive?.list_reply?.title ||\n    '';\n\n  if (!text) return skipped('unsupported_message_type:' + (msg.type || 'unknown'));\n\n  const phoneNumber = String(msg.from || '');\n  return [{\n    json: {\n      skip: false,\n      phoneNumber,\n      message: text,\n      contactName: value.contacts?.[0]?.profile?.name || 'Client',\n      messageId: msg.id || '',\n      source: 'whatsapp',\n      sessionId: 'wa_' + phoneNumber,\n      timestamp: new Date().toISOString()\n    }\n  }];\n}\n\n// Twilio WhatsApp\nif (body.From) {\n  const phoneNumber = String(body.From).replace('whatsapp:', '');\n  return [{\n    json: {\n      skip: false,\n      phoneNumber,\n      message: body.Body || '',\n      contactName: body.ProfileName || 'Client',\n      messageId: body.MessageSid || '',\n      source: 'whatsapp',\n      sessionId: 'wa_' + phoneNumber,\n      timestamp: new Date().toISOString()\n    }\n  }];\n}\n\nreturn skipped('unrecognised_payload');"
+      },
+      "id": "parse-whatsapp",
+      "name": "Parse WhatsApp Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "skip-check",
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "skip-filter",
+      "name": "Is A Real Message?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [940, 100]
+    },
+    {
+      "parameters": {
+        "multipleMethods": true,
+        "httpMethodsWebhook": ["GET", "POST"],
+        "path": "realstate-meta-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "meta-lead-trigger",
+      "name": "Meta Ads Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 460],
+      "webhookId": "realstate-meta-lead-webhook"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "hub-mode",
+              "leftValue": "={{ $json.query?.['hub.mode'] || '' }}",
+              "rightValue": "subscribe",
+              "operator": { "type": "string", "operation": "equals" }
+            },
+            {
+              "id": "hub-token",
+              "leftValue": "={{ $json.query?.['hub.verify_token'] || '' }}",
+              "rightValue": "YOUR_META_VERIFY_TOKEN",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "meta-verify-check",
+      "name": "Meta: Is Verification Handshake?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [220, 460]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.query['hub.challenge'] }}",
+        "options": {}
+      },
+      "id": "meta-respond-challenge",
+      "name": "Meta: Echo hub.challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [460, 340]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ status: 'ok' }) }}",
+        "options": {}
+      },
+      "id": "meta-respond-ack",
+      "name": "Meta: Ack 200 Immediately",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [460, 560]
+    },
+    {
+      "parameters": {
+        "jsCode": "// A Meta lead-gen webhook only carries a `leadgen_id`; the actual answers must\n// be fetched from the Graph API. A plain form POST already has the answers.\nconst payload = $input.first().json;\nconst body = payload.body || payload;\n\nif (body.entry) {\n  const value = body.entry?.[0]?.changes?.[0]?.value;\n  if (!value?.leadgen_id) {\n    return [{ json: { skip: true, reason: 'not_a_leadgen_event' } }];\n  }\n  return [{\n    json: {\n      isLeadgen: true,\n      leadgenId: String(value.leadgen_id),\n      formId: value.form_id || '',\n      pageId: value.page_id || '',\n      adId: value.ad_id || '',\n      source: 'meta_ads',\n      timestamp: new Date().toISOString()\n    }\n  }];\n}\n\n// Direct form post (landing page, Zapier bridge, manual test).\nreturn [{\n  json: {\n    isLeadgen: false,\n    phoneNumber: String(body.phone || body.mobile || '').trim(),\n    name: body.name || body.full_name || 'Lead',\n    email: body.email || '',\n    interestedIn: body.interested_in || body.property_type || 'General Inquiry',\n    budget: body.budget || '',\n    source: 'meta_ads',\n    adName: body.ad_name || 'Meta Ad',\n    sessionId: 'meta_' + String(body.phone || body.mobile || Date.now()),\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "extract-meta-ref",
+      "name": "Extract Meta Lead Reference",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [700, 560]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "is-leadgen",
+              "leftValue": "={{ $json.isLeadgen === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "is-leadgen-check",
+      "name": "Needs Graph API Lookup?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [940, 560]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://graph.facebook.com/v21.0/{{ $json.leadgenId }}",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "fields", "value": "id,created_time,ad_id,form_id,field_data" }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer YOUR_META_ACCESS_TOKEN" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fetch-meta-lead",
+      "name": "Fetch Lead From Graph API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1180, 460],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Flatten Graph API `field_data` ([{name, values:[...]}]) into named fields.\nconst results = [];\n\nfor (const item of $input.all()) {\n  const lead = item.json;\n  const fields = {};\n  for (const entry of lead.field_data || []) {\n    fields[String(entry.name || '').toLowerCase()] = (entry.values || [])[0] || '';\n  }\n\n  const phoneNumber = String(\n    fields.phone_number || fields.phone || fields.mobile_number || ''\n  ).replace(/[^0-9+]/g, '');\n\n  results.push({\n    json: {\n      phoneNumber,\n      name: fields.full_name || fields.first_name || 'Lead',\n      email: fields.email || '',\n      interestedIn: fields.property_type || fields.interested_in || 'General Inquiry',\n      budget: fields.budget || '',\n      city: fields.city || '',\n      leadgenId: lead.id || '',\n      adId: lead.ad_id || '',\n      source: 'meta_ads',\n      sessionId: 'meta_' + (phoneNumber || lead.id || Date.now()),\n      timestamp: lead.created_time || new Date().toISOString()\n    }\n  });\n}\n\nreturn results;"
+      },
+      "id": "map-meta-lead",
+      "name": "Map Meta Lead Fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1420, 460]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "realstate-voice-call",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "voice-call-trigger",
+      "name": "Voice Call Webhook (VAPI)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 900],
+      "webhookId": "realstate-voice-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse a voice-platform webhook (VAPI / Twilio / custom bridge).\nconst payload = $input.first().json;\nconst body = payload.body || payload;\n\nconst phoneNumber = String(\n  body.from || body.callerNumber || body.caller_number || body.customer?.number || ''\n);\n\nconst transcript = String(\n  body.transcript || body.message || body.text || body.lastUserMessage || ''\n).trim();\n\nreturn [{\n  json: {\n    phoneNumber,\n    message: transcript,\n    contactName: body.customer?.name || 'Client',\n    callId: body.call_id || body.callSid || body.call?.id || ('call_' + Date.now()),\n    callStatus: body.status || 'in_progress',\n    source: 'voice_call',\n    sessionId: 'voice_' + (phoneNumber || body.call?.id || Date.now()),\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "parse-voice",
+      "name": "Parse Voice Call Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [240, 900]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Single entry point into the agent: every channel is flattened to the same\n// { sessionId, input, phoneNumber, clientName, source } shape.\nconst results = [];\n\nfor (const item of $input.all()) {\n  const data = item.json;\n  const phoneNumber = String(data.phoneNumber || '');\n  const isNewLead = data.source === 'meta_ads';\n\n  const input = isNewLead\n    ? [\n        'Naya lead aaya hai Meta Ads se.',\n        'Client ka naam: ' + (data.name || data.contactName || 'Unknown') + '.',\n        'Phone: ' + (phoneNumber || 'not provided') + '.',\n        'Interested in: ' + (data.interestedIn || 'Property') + '.',\n        'Budget: ' + (data.budget || 'Not specified') + '.',\n        'Greet them by name and understand their requirements.'\n      ].join(' ')\n    : String(data.message || '').trim();\n\n  // Nothing to say to the agent -> drop the item rather than sending an empty prompt.\n  if (!input) continue;\n\n  results.push({\n    json: {\n      sessionId: data.sessionId || ('session_' + (phoneNumber || Date.now())),\n      input,\n      phoneNumber,\n      clientName: data.contactName || data.name || 'Client',\n      source: data.source || 'unknown',\n      isNewLead,\n      timestamp: data.timestamp || new Date().toISOString()\n    }\n  });\n}\n\nreturn results;"
+      },
+      "id": "normalize-input",
+      "name": "Normalize Input for Agent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1680, 200]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.input }}",
+        "options": {
+          "systemMessage": "=You are Priya, an expert real estate assistant for Prime Realty India. You speak fluent Hindi, English and Hinglish.\n\nYour job:\n1. Greet clients warmly and understand their property requirements.\n2. Ask the key questions: location preference, budget range, BHK requirement, purpose (buy/rent/invest).\n3. Use the Get_Available_Properties tool to look up matching inventory. Never invent a property, a price, or an availability date - if the tool returns nothing, say so and offer to note their requirement.\n4. Share the property details the tool returns.\n5. When a client confirms interest in a specific property, collect their full name and preferred site-visit date, then call Save_Booking_And_Assign_Broker.\n6. After a booking is saved, tell them a dedicated broker will contact them shortly.\n\nRules:\n- Always reply in the same language the client used (Hindi / English / Hinglish).\n- If the client says they are busy, 'baad mein', 'call later' or similar, call Mark_Client_For_Followup and close politely.\n- Never promise discounts, loan approvals, or possession dates that did not come from a tool.\n- Keep replies under 1000 characters - this is a WhatsApp/voice conversation, not an email.\n- Today's date is {{ $now.format('dd LLL yyyy') }}."
+        }
+      },
+      "id": "ai-chat-agent",
+      "name": "Real Estate AI Chat Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [1920, 200],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o-mini",
+        "options": { "temperature": 0.3 }
+      },
+      "id": "chat-model",
+      "name": "OpenAI GPT-4o Mini",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [1760, 460],
+      "credentials": {
+        "openAiApi": { "id": "your-openai-cred-id", "name": "OpenAI API" }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.sessionId }}",
+        "contextWindowLength": 20
+      },
+      "id": "chat-memory",
+      "name": "Conversation Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [1900, 460]
+    },
+    {
+      "parameters": {
+        "name": "Get_Available_Properties",
+        "description": "Look up available properties. Filter by location/area, budget (in lakhs), BHK configuration, and category (residential/commercial/plot). Returns matching properties with price range and possession status. Call this before quoting any property to a client.",
+        "specifyInputSchema": true,
+        "jsonSchemaExample": "{\n  \"location\": \"Kolar Road\",\n  \"maxBudgetLakhs\": 80,\n  \"bhk\": \"3BHK\",\n  \"category\": \"residential\"\n}",
+        "jsCode": "// Inventory lives here so the model cannot hallucinate prices.\n// Replace this array with a Google Sheets / Supabase lookup when the\n// catalogue outgrows a handful of listings.\nconst catalogue = [\n  { id: 'PR-001', title: '3BHK Luxury Apartment', location: 'Bhopal, Kolar Road', category: 'residential', bhk: '3BHK', minLakhs: 65, maxLakhs: 75, status: 'Ready to Move' },\n  { id: 'PR-002', title: '2BHK Flat', location: 'Bhopal, Habibganj', category: 'residential', bhk: '2BHK', minLakhs: 42, maxLakhs: 48, status: 'Under Construction - Dec 2025' },\n  { id: 'PR-003', title: '4BHK Villa', location: 'Bhopal, Chinar Park', category: 'residential', bhk: '4BHK', minLakhs: 120, maxLakhs: 150, status: 'Ready to Move' },\n  { id: 'PR-004', title: 'Commercial Shop', location: 'Bhopal, DB Mall Road', category: 'commercial', bhk: 'NA', minLakhs: 25, maxLakhs: 35, status: 'Ready' },\n  { id: 'PR-005', title: 'Plot 200 sq.yd', location: 'Bhopal, Misrod', category: 'plot', bhk: 'NA', minLakhs: 18, maxLakhs: 22, status: 'Ready' }\n];\n\nconst q = typeof query === 'string' ? { location: query } : (query || {});\nconst location = String(q.location || '').toLowerCase().trim();\nconst bhk = String(q.bhk || '').toLowerCase().replace(/\\s+/g, '');\nconst category = String(q.category || '').toLowerCase().trim();\nconst maxBudget = Number(q.maxBudgetLakhs);\n\nconst matches = catalogue.filter((p) => {\n  if (location && !p.location.toLowerCase().includes(location)) return false;\n  if (bhk && p.bhk.toLowerCase().replace(/\\s+/g, '') !== bhk) return false;\n  if (category && p.category !== category) return false;\n  if (Number.isFinite(maxBudget) && maxBudget > 0 && p.minLakhs > maxBudget) return false;\n  return true;\n});\n\nconst shown = matches.length > 0 ? matches : catalogue;\n\nreturn JSON.stringify({\n  exactMatches: matches.length,\n  note: matches.length > 0\n    ? 'These match the stated requirement.'\n    : 'No exact match for the stated requirement - these are the closest available options, present them as alternatives.',\n  properties: shown.map((p) => ({\n    id: p.id,\n    title: p.title,\n    location: p.location,\n    bhk: p.bhk,\n    priceRange: p.minLakhs + 'L - ' + p.maxLakhs + 'L',\n    status: p.status\n  }))\n});"
+      },
+      "id": "tool-get-properties",
+      "name": "Get_Available_Properties",
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.1,
+      "position": [2040, 460]
+    },
+    {
+      "parameters": {
+        "name": "Save_Booking_And_Assign_Broker",
+        "description": "Call this ONLY when the client has confirmed interest in a specific property and agreed to a site visit. Saves the booking to Google Sheets and notifies the assigned broker on Telegram. Requires the client's full name, phone number, the property name/id, and a preferred visit date.",
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $workflow.id }}",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "book",
+            "clientName": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('clientName', 'Full name of the client', 'string') }}",
+            "phoneNumber": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('phoneNumber', 'Client phone number with country code', 'string') }}",
+            "propertyName": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('propertyName', 'Name or ID of the property the client is booking', 'string') }}",
+            "visitDate": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('visitDate', 'Preferred site visit date and time', 'string') }}",
+            "budget": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('budget', 'Client budget range', 'string') }}",
+            "source": "={{ $('Normalize Input for Agent').item.json.source }}",
+            "reason": "",
+            "propertyInterest": ""
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "action", "displayName": "action", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "clientName", "displayName": "clientName", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "phoneNumber", "displayName": "phoneNumber", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "propertyName", "displayName": "propertyName", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "visitDate", "displayName": "visitDate", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "budget", "displayName": "budget", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "source", "displayName": "source", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "reason", "displayName": "reason", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "propertyInterest", "displayName": "propertyInterest", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        }
+      },
+      "id": "tool-save-booking",
+      "name": "Save_Booking_And_Assign_Broker",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2,
+      "position": [2180, 460]
+    },
+    {
+      "parameters": {
+        "name": "Mark_Client_For_Followup",
+        "description": "Call this when the client says they are busy, not interested right now, 'baad mein', 'call later', or 'thoda time chahiye'. Adds them to the follow-up queue so they are contacted again automatically.",
+        "workflowId": {
+          "__rl": true,
+          "value": "={{ $workflow.id }}",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "action": "followup",
+            "clientName": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('clientName', 'Client name', 'string') }}",
+            "phoneNumber": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('phoneNumber', 'Client phone number with country code', 'string') }}",
+            "propertyName": "",
+            "visitDate": "",
+            "budget": "",
+            "source": "={{ $('Normalize Input for Agent').item.json.source }}",
+            "reason": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('reason', 'Reason: busy / no_response / asked_for_later', 'string') }}",
+            "propertyInterest": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('propertyInterest', 'Which property they showed interest in, if any', 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "action", "displayName": "action", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "clientName", "displayName": "clientName", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "phoneNumber", "displayName": "phoneNumber", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "propertyName", "displayName": "propertyName", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "visitDate", "displayName": "visitDate", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "budget", "displayName": "budget", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "source", "displayName": "source", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "reason", "displayName": "reason", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" },
+            { "id": "propertyInterest", "displayName": "propertyInterest", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string" }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        }
+      },
+      "id": "tool-mark-followup",
+      "name": "Mark_Client_For_Followup",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 2,
+      "position": [2320, 460]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pull the agent's reply out and re-attach the routing metadata that the\n// agent node does not carry through.\nconst WHATSAPP_MAX_CHARS = 4000;\nconst results = [];\n\nfor (let i = 0; i < $input.all().length; i++) {\n  const item = $input.all()[i];\n  const source = $('Normalize Input for Agent').all()[i]?.json || {};\n\n  let output = String(item.json.output ?? item.json.text ?? '').trim();\n  if (!output) {\n    output = 'Sorry, abhi kuch technical problem aa rahi hai. Hamari team aapse jaldi contact karegi.';\n  }\n  if (output.length > WHATSAPP_MAX_CHARS) {\n    output = output.slice(0, WHATSAPP_MAX_CHARS - 1) + '\\u2026';\n  }\n\n  results.push({\n    json: {\n      message: output,\n      phoneNumber: source.phoneNumber || '',\n      sessionId: source.sessionId || '',\n      clientName: source.clientName || 'Client',\n      source: source.source || 'whatsapp',\n      timestamp: new Date().toISOString()\n    }\n  });\n}\n\nreturn results;"
+      },
+      "id": "extract-response",
+      "name": "Extract Agent Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2160, 200]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "is-voice",
+                    "leftValue": "={{ $json.source }}",
+                    "rightValue": "voice_call",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "voice"
+            }
+          ]
+        },
+        "options": { "fallbackOutput": "extra", "renameFallbackOutput": "whatsapp" }
+      },
+      "id": "route-reply",
+      "name": "Route Reply By Channel",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [2400, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/YOUR_PHONE_NUMBER_ID/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer YOUR_META_ACCESS_TOKEN" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: $json.phoneNumber, type: 'text', text: { preview_url: false, body: $json.message } }) }}",
+        "options": {}
+      },
+      "id": "send-whatsapp-reply",
+      "name": "Send WhatsApp Reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2640, 80],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ response: $json.message, sessionId: $json.sessionId, timestamp: $json.timestamp }) }}",
+        "options": {}
+      },
+      "id": "voice-webhook-response",
+      "name": "Voice Webhook Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2640, 320]
+    },
+    {
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            { "name": "action" },
+            { "name": "clientName" },
+            { "name": "phoneNumber" },
+            { "name": "propertyName" },
+            { "name": "visitDate" },
+            { "name": "budget" },
+            { "name": "source" },
+            { "name": "reason" },
+            { "name": "propertyInterest" }
+          ]
+        }
+      },
+      "id": "tool-call-trigger",
+      "name": "Agent Tool Call Entry",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 1320]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "is-book",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "book",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "book"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "is-followup",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "followup",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "followup"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "switch-tool-action",
+      "name": "Route Tool Call",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [240, 1320]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Route the lead to a broker who covers that property category, round-robin\n// within the category. The cursor is persisted in workflow static data so it\n// survives across executions (the old Date.now() % n version was not actually\n// round-robin and its result was thrown away).\nconst brokers = [\n  { name: 'Rajesh Kumar', telegramId: 'BROKER_CHAT_ID_1', phone: '+91XXXXXXXXXX', specialty: 'Residential' },\n  { name: 'Sunil Sharma', telegramId: 'BROKER_CHAT_ID_2', phone: '+91XXXXXXXXXX', specialty: 'Commercial' },\n  { name: 'Meena Verma', telegramId: 'BROKER_CHAT_ID_3', phone: '+91XXXXXXXXXX', specialty: 'Plots' }\n];\n\nconst data = $input.first().json;\nconst propertyName = String(data.propertyName || '').toLowerCase();\n\nlet specialty = 'Residential';\nif (/commercial|shop|office|showroom/.test(propertyName)) specialty = 'Commercial';\nelse if (/plot|land|sq\\.?\\s?yd/.test(propertyName)) specialty = 'Plots';\n\nlet pool = brokers.filter((b) => b.specialty === specialty);\nif (pool.length === 0) pool = brokers;\n\nconst staticData = $getWorkflowStaticData('global');\nstaticData.brokerCursor = staticData.brokerCursor || {};\nconst cursor = Number(staticData.brokerCursor[specialty] || 0);\nstaticData.brokerCursor[specialty] = cursor + 1;\nconst broker = pool[cursor % pool.length];\n\nconst phoneNumber = String(data.phoneNumber || '');\nconst waLink = 'https://wa.me/' + phoneNumber.replace(/[^0-9]/g, '');\n\nconst telegramMessage = [\n  '\\uD83C\\uDFE1 *NEW BOOKING LEAD ASSIGNED TO YOU*',\n  '',\n  '\\uD83D\\uDC64 *Client:* ' + (data.clientName || 'Unknown'),\n  '\\uD83D\\uDCF1 *Phone:* ' + (phoneNumber || 'Not provided'),\n  '\\uD83C\\uDFE0 *Property:* ' + (data.propertyName || 'Not specified'),\n  '\\uD83D\\uDCB0 *Budget:* ' + (data.budget || 'Not specified'),\n  '\\uD83D\\uDCC5 *Site Visit:* ' + (data.visitDate || 'TBD'),\n  '\\uD83D\\uDCCD *Source:* ' + (data.source || 'whatsapp'),\n  '\\u23F0 *Time:* ' + new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),\n  '',\n  '\\u2705 Please contact the client within 30 minutes.',\n  '\\uD83D\\uDCAC ' + waLink\n].join('\\n');\n\nreturn [{\n  json: {\n    ...data,\n    phoneNumber,\n    brokerName: broker.name,\n    brokerPhone: broker.phone,\n    brokerTelegramId: broker.telegramId,\n    brokerSpecialty: specialty,\n    telegramMessage,\n    bookingDate: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "assign-broker",
+      "name": "Assign Broker (Round Robin)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 1200]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Bookings",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Booking Date": "={{ $now.format('dd/MM/yyyy HH:mm') }}",
+            "Client Name": "={{ $json.clientName }}",
+            "Phone Number": "={{ $json.phoneNumber }}",
+            "Property Name": "={{ $json.propertyName }}",
+            "Budget": "={{ $json.budget }}",
+            "Visit Date": "={{ $json.visitDate }}",
+            "Source": "={{ $json.source }}",
+            "Broker Assigned": "={{ $json.brokerName }}",
+            "Status": "Confirmed",
+            "Notes": "={{ $json.notes || '' }}"
+          },
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "save-to-sheets",
+      "name": "Save Booking to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [720, 1200],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "your-gsheets-cred-id",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Assign Broker (Round Robin)').item.json.brokerTelegramId }}",
+        "text": "={{ $('Assign Broker (Round Robin)').item.json.telegramMessage }}",
+        "additionalFields": { "parse_mode": "Markdown" }
+      },
+      "id": "telegram-broker-notify",
+      "name": "Notify Broker via Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [960, 1200],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "telegramApi": {
+          "id": "your-telegram-cred-id",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "booking-result",
+              "name": "result",
+              "value": "=Booking saved. Broker {{ $('Assign Broker (Round Robin)').item.json.brokerName }} has been notified and will contact {{ $('Assign Broker (Round Robin)').item.json.clientName }} on {{ $('Assign Broker (Round Robin)').item.json.phoneNumber }} within 30 minutes. Site visit noted for {{ $('Assign Broker (Round Robin)').item.json.visitDate || 'a date to be confirmed' }}.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "booking-result",
+      "name": "Booking Tool Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1200, 1200]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Follow_Up_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Phone Number": "={{ $json.phoneNumber }}",
+            "Added Date": "={{ $now.format('dd/MM/yyyy HH:mm') }}",
+            "Client Name": "={{ $json.clientName }}",
+            "Reason": "={{ $json.reason }}",
+            "Property Interest": "={{ $json.propertyInterest || 'General' }}",
+            "Follow Up Count": "0",
+            "Last Follow Up": "Never",
+            "Status": "Pending",
+            "Source": "={{ $json.source || 'whatsapp' }}"
+          },
+          "matchingColumns": ["Phone Number"],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "save-followup-queue",
+      "name": "Add to Follow-up Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [480, 1480],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "your-gsheets-cred-id",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "followup-result",
+              "name": "result",
+              "value": "=Client added to the follow-up queue. They will be contacted again automatically.",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "followup-result",
+      "name": "Follow-up Tool Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [720, 1480]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "hours", "hoursInterval": 4 }]
+        }
+      },
+      "id": "followup-scheduler",
+      "name": "Follow-up Scheduler (Every 4hrs)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 1780]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Follow_Up_Queue",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            { "lookupColumn": "Status", "lookupValue": "Pending" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "get-followup-list",
+      "name": "Get Pending Follow-ups",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [240, 1780],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "your-gsheets-cred-id",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// The scheduler fires every 4 hours, but a client should not be pinged every\n// 4 hours - gate on both the attempt cap and the time since the last attempt.\nconst MAX_FOLLOW_UPS = 3;\nconst MIN_HOURS_BETWEEN = 24;\n\nfunction parseSheetDate(value) {\n  // Sheet writes use dd/MM/yyyy HH:mm (Luxon tokens), which Date() misreads.\n  const m = String(value).match(/^(\\d{2})\\/(\\d{2})\\/(\\d{4})(?:\\s+(\\d{2}):(\\d{2}))?$/);\n  if (m) {\n    return new Date(\n      Number(m[3]), Number(m[2]) - 1, Number(m[1]),\n      Number(m[4] || 0), Number(m[5] || 0)\n    ).getTime();\n  }\n  const parsed = Date.parse(value);\n  return Number.isNaN(parsed) ? null : parsed;\n}\n\nconst due = [];\n\nfor (const item of $input.all()) {\n  const row = item.json;\n\n  if (String(row.Status || '').trim().toLowerCase() !== 'pending') continue;\n\n  const phoneNumber = String(row['Phone Number'] || '').trim();\n  if (!phoneNumber) continue;\n\n  const followUpCount = Number(row['Follow Up Count'] || 0);\n  if (!Number.isFinite(followUpCount) || followUpCount >= MAX_FOLLOW_UPS) continue;\n\n  const last = String(row['Last Follow Up'] || '').trim();\n  if (last && last.toLowerCase() !== 'never') {\n    const lastMs = parseSheetDate(last);\n    if (lastMs !== null && Date.now() - lastMs < MIN_HOURS_BETWEEN * 60 * 60 * 1000) {\n      continue;\n    }\n  }\n\n  due.push({ json: { ...row, phoneNumber, followUpCount } });\n}\n\nreturn due;"
+      },
+      "id": "filter-due-followups",
+      "name": "Filter Due Follow-ups",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [480, 1780]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Escalating three-touch sequence. Business-initiated WhatsApp messages sent\n// more than 24h after the client's last message MUST use an approved template -\n// see the README before switching these on in production.\nconst templates = [\n  (name, property) =>\n    'Namaste ' + name + '! \\uD83D\\uDE4F\\n\\n' +\n    'Aapne property dekhne mein interest dikhaya tha. Kya aap abhi available hain?\\n\\n' +\n    (property ? '\\uD83C\\uDFE1 ' + property + '\\n\\n' : '') +\n    'Reply karein ya call karein, hum aapki madad karenge. \\uD83D\\uDE0A\\n\\n- Prime Realty Team',\n\n  (name, property) =>\n    'Hello ' + name + '! \\uD83D\\uDC4B\\n\\n' +\n    'Is hafte ke offers:\\n' +\n    '\\u2728 Free site visit\\n' +\n    '\\u2728 Home loan assistance\\n' +\n    '\\u2728 Free legal verification\\n\\n' +\n    (property ? 'Aapki pasand ki property *' + property + '* abhi bhi available hai.\\n\\n' : '') +\n    'Reply karein to hum slot book kar dete hain. \\uD83D\\uDCDE',\n\n  (name) =>\n    'Ek aakhri baar ' + name + ' ji \\uD83D\\uDE4F\\n\\n' +\n    'Hum samajhte hain aap busy hain. Jab bhi time mile, hum available hain.\\n\\n' +\n    '\\uD83D\\uDCDE YOUR_COMPANY_PHONE\\n' +\n    '\\uD83C\\uDF10 YOUR_WEBSITE\\n\\n' +\n    'Agar interested nahi hain to is message ko ignore karein.\\n\\n- Prime Realty Team'\n];\n\nconst results = [];\n\nfor (const item of $input.all()) {\n  const row = item.json;\n  const attempt = Math.min(Number(row.followUpCount || 0), templates.length - 1);\n  const message = templates[attempt](\n    row['Client Name'] || 'Ji',\n    row['Property Interest'] || ''\n  );\n\n  results.push({\n    json: {\n      ...row,\n      followUpMessage: message,\n      newFollowUpCount: Number(row.followUpCount || 0) + 1\n    }\n  });\n}\n\nreturn results;"
+      },
+      "id": "generate-followup-msg",
+      "name": "Generate Follow-up Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 1780]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v21.0/YOUR_PHONE_NUMBER_ID/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "Authorization", "value": "Bearer YOUR_META_ACCESS_TOKEN" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', recipient_type: 'individual', to: $json.phoneNumber, type: 'text', text: { preview_url: false, body: $json.followUpMessage } }) }}",
+        "options": {}
+      },
+      "id": "send-followup-msg",
+      "name": "Send Follow-up WhatsApp",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [960, 1780],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Follow_Up_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Phone Number": "={{ $('Generate Follow-up Messages').item.json.phoneNumber }}",
+            "Follow Up Count": "={{ $('Generate Follow-up Messages').item.json.newFollowUpCount }}",
+            "Last Follow Up": "={{ $now.format('dd/MM/yyyy HH:mm') }}",
+            "Status": "={{ $('Generate Follow-up Messages').item.json.newFollowUpCount >= 3 ? 'Completed' : 'Pending' }}"
+          },
+          "matchingColumns": ["Phone Number"],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "update-followup-count",
+      "name": "Update Follow-up Count",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1200, 1780],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "your-gsheets-cred-id",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "WhatsApp Webhook": {
+      "main": [[{ "node": "WhatsApp: Is Verification Handshake?", "type": "main", "index": 0 }]]
+    },
+    "WhatsApp: Is Verification Handshake?": {
+      "main": [
+        [{ "node": "WhatsApp: Echo hub.challenge", "type": "main", "index": 0 }],
+        [{ "node": "WhatsApp: Ack 200 Immediately", "type": "main", "index": 0 }]
+      ]
+    },
+    "WhatsApp: Ack 200 Immediately": {
+      "main": [[{ "node": "Parse WhatsApp Message", "type": "main", "index": 0 }]]
+    },
+    "Parse WhatsApp Message": {
+      "main": [[{ "node": "Is A Real Message?", "type": "main", "index": 0 }]]
+    },
+    "Is A Real Message?": {
+      "main": [
+        [{ "node": "Normalize Input for Agent", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Meta Ads Lead Webhook": {
+      "main": [[{ "node": "Meta: Is Verification Handshake?", "type": "main", "index": 0 }]]
+    },
+    "Meta: Is Verification Handshake?": {
+      "main": [
+        [{ "node": "Meta: Echo hub.challenge", "type": "main", "index": 0 }],
+        [{ "node": "Meta: Ack 200 Immediately", "type": "main", "index": 0 }]
+      ]
+    },
+    "Meta: Ack 200 Immediately": {
+      "main": [[{ "node": "Extract Meta Lead Reference", "type": "main", "index": 0 }]]
+    },
+    "Extract Meta Lead Reference": {
+      "main": [[{ "node": "Needs Graph API Lookup?", "type": "main", "index": 0 }]]
+    },
+    "Needs Graph API Lookup?": {
+      "main": [
+        [{ "node": "Fetch Lead From Graph API", "type": "main", "index": 0 }],
+        [{ "node": "Normalize Input for Agent", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Lead From Graph API": {
+      "main": [[{ "node": "Map Meta Lead Fields", "type": "main", "index": 0 }]]
+    },
+    "Map Meta Lead Fields": {
+      "main": [[{ "node": "Normalize Input for Agent", "type": "main", "index": 0 }]]
+    },
+    "Voice Call Webhook (VAPI)": {
+      "main": [[{ "node": "Parse Voice Call Data", "type": "main", "index": 0 }]]
+    },
+    "Parse Voice Call Data": {
+      "main": [[{ "node": "Normalize Input for Agent", "type": "main", "index": 0 }]]
+    },
+    "Normalize Input for Agent": {
+      "main": [[{ "node": "Real Estate AI Chat Agent", "type": "main", "index": 0 }]]
+    },
+    "OpenAI GPT-4o Mini": {
+      "ai_languageModel": [[{ "node": "Real Estate AI Chat Agent", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Conversation Memory": {
+      "ai_memory": [[{ "node": "Real Estate AI Chat Agent", "type": "ai_memory", "index": 0 }]]
+    },
+    "Get_Available_Properties": {
+      "ai_tool": [[{ "node": "Real Estate AI Chat Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "Save_Booking_And_Assign_Broker": {
+      "ai_tool": [[{ "node": "Real Estate AI Chat Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "Mark_Client_For_Followup": {
+      "ai_tool": [[{ "node": "Real Estate AI Chat Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "Real Estate AI Chat Agent": {
+      "main": [[{ "node": "Extract Agent Response", "type": "main", "index": 0 }]]
+    },
+    "Extract Agent Response": {
+      "main": [[{ "node": "Route Reply By Channel", "type": "main", "index": 0 }]]
+    },
+    "Route Reply By Channel": {
+      "main": [
+        [{ "node": "Voice Webhook Response", "type": "main", "index": 0 }],
+        [{ "node": "Send WhatsApp Reply", "type": "main", "index": 0 }]
+      ]
+    },
+    "Agent Tool Call Entry": {
+      "main": [[{ "node": "Route Tool Call", "type": "main", "index": 0 }]]
+    },
+    "Route Tool Call": {
+      "main": [
+        [{ "node": "Assign Broker (Round Robin)", "type": "main", "index": 0 }],
+        [{ "node": "Add to Follow-up Queue", "type": "main", "index": 0 }]
+      ]
+    },
+    "Assign Broker (Round Robin)": {
+      "main": [[{ "node": "Save Booking to Google Sheets", "type": "main", "index": 0 }]]
+    },
+    "Save Booking to Google Sheets": {
+      "main": [[{ "node": "Notify Broker via Telegram", "type": "main", "index": 0 }]]
+    },
+    "Notify Broker via Telegram": {
+      "main": [[{ "node": "Booking Tool Result", "type": "main", "index": 0 }]]
+    },
+    "Add to Follow-up Queue": {
+      "main": [[{ "node": "Follow-up Tool Result", "type": "main", "index": 0 }]]
+    },
+    "Follow-up Scheduler (Every 4hrs)": {
+      "main": [[{ "node": "Get Pending Follow-ups", "type": "main", "index": 0 }]]
+    },
+    "Get Pending Follow-ups": {
+      "main": [[{ "node": "Filter Due Follow-ups", "type": "main", "index": 0 }]]
+    },
+    "Filter Due Follow-ups": {
+      "main": [[{ "node": "Generate Follow-up Messages", "type": "main", "index": 0 }]]
+    },
+    "Generate Follow-up Messages": {
+      "main": [[{ "node": "Send Follow-up WhatsApp", "type": "main", "index": 0 }]]
+    },
+    "Send Follow-up WhatsApp": {
+      "main": [[{ "node": "Update Follow-up Count", "type": "main", "index": 0 }]]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": ""
+  },
+  "staticData": null,
+  "tags": [
+    { "name": "Real Estate" },
+    { "name": "AI Agent" },
+    { "name": "WhatsApp" }
+  ]
+}
