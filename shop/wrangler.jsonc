@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Change this to your shop's name — it becomes part of the free
+  // *.workers.dev URL, e.g. shop.<your-subdomain>.workers.dev
+  "name": "shop",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-11",
+  // Files in public/ (favicon, product photos) are served directly from the
+  // edge. Anything that doesn't match a file falls through to the Worker.
+  "assets": {
+    "directory": "public"
+  },
+  "observability": {
+    "enabled": true
+  }
+
+  // Uncomment after running:
+  //   wrangler kv namespace create ENQUIRIES
+  // and pasting the id it prints. Without this the shop still works —
+  // enquiries go to the logs instead of storage.
+  //
+  // "kv_namespaces": [
+  //   { "binding": "ENQUIRIES", "id": "paste-the-id-here" }
+  // ]
+}
